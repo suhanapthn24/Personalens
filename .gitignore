@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Env
+.env
+.env.local
+
+# Data (generated)
+data/faiss/*
+!data/faiss/.gitkeep
+data/uploads/*
+!data/uploads/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+backend/data/faiss/*
+backend/data/uploads/*
+backend/data/processed/*
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/

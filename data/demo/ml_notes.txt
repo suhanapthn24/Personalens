@@ -1,0 +1,27 @@
+
+Probability theory provides the mathematical foundation for machine learning.
+Conditional Probability describes the probability of an event given that another
+event has already occurred, and is written P(A|B).
+
+Bayes Theorem relates the conditional probability P(A|B) to P(B|A), and is the
+foundation for a family of classifiers. Bayes Theorem states that
+P(A|B) = P(B|A) * P(A) / P(B).
+
+The Naive Bayes classifier applies Bayes Theorem under a simplifying
+independence assumption between features, making it fast and effective for
+text classification tasks such as spam filtering.
+
+Linear Regression models a continuous target variable as a linear combination
+of input features, minimising squared error.
+
+Logistic Regression extends linear modelling to binary classification by
+applying a sigmoid function to produce probabilities.
+
+Decision Trees split the feature space recursively based on information gain
+or Gini impurity, producing an interpretable model.
+
+Support Vector Machines (SVM) find the maximum-margin hyperplane that
+separates classes, and can use kernel functions for non-linear boundaries.
+
+Neural Networks compose layers of weighted, non-linear transformations and
+are trained via backpropagation and gradient descent.
