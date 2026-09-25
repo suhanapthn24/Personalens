@@ -18,15 +18,29 @@ EMBEDDING_DIM = 384
 
 
 class EmbeddingService:
+    """
+    Loading sentence-transformers + the model is expensive (~15s: torch
+    import plus model weights), so it happens lazily on first encode()
+    call rather than in __init__ -- constructing this service (e.g. at
+    app startup) must not pay that cost, especially since `uvicorn
+    --reload` reconstructs the whole process on every file save.
+    """
+
     def __init__(self, model_name: str = "all-MiniLM-L6-v2", allow_fallback: bool = False):
         self.model_name = model_name
         self._model = None
+        self._model_loaded = False
         self._allow_fallback = allow_fallback
+
+    def _ensure_model(self) -> None:
+        if self._model_loaded:
+            return
+        self._model_loaded = True
         try:
             from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(model_name)
+            self._model = SentenceTransformer(self.model_name)
         except ImportError:
-            if not allow_fallback:
+            if not self._allow_fallback:
                 raise ImportError(
                     "sentence-transformers is not installed. Run "
                     "`pip install sentence-transformers` (see backend/requirements.txt), "
@@ -34,11 +48,13 @@ class EmbeddingService:
                 )
 
     def encode(self, text: str) -> np.ndarray:
+        self._ensure_model()
         if self._model is not None:
             return np.asarray(self._model.encode(text), dtype=np.float32)
         return self._hashing_fallback(text)
 
     def encode_batch(self, texts: list[str]) -> list[np.ndarray]:
+        self._ensure_model()
         if self._model is not None:
             return [np.asarray(v, dtype=np.float32) for v in self._model.encode(texts)]
         return [self._hashing_fallback(t) for t in texts]

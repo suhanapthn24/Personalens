@@ -11,6 +11,8 @@ ImportError deep in a call stack.
 from __future__ import annotations
 
 import os
+import re
+import unicodedata
 from dataclasses import dataclass
 
 
@@ -26,6 +28,20 @@ class DocumentProcessingError(Exception):
 class ExtractedPage:
     text: str
     page_or_slide: int
+
+
+# Custom bullet/icon glyphs in slide/PDF fonts (e.g. Wingdings) commonly have
+# no real Unicode mapping, so text extractors emit lone surrogates or private-
+# use-area codepoints for them. Left in place, this garbage gets embedded and
+# sent to the LLM as "course material", degrading both retrieval and answers.
+# Nothing meaningful is lost by dropping it -- it was never a real character.
+_UNMAPPED_GLYPH_RE = re.compile("[\ud800-\udfff-]")
+
+
+def _clean_extracted_text(text: str) -> str:
+    text = _UNMAPPED_GLYPH_RE.sub(" ", text)
+    text = "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
+    return re.sub(r"[ \t]+", " ", text)
 
 
 def extract_pdf(path: str) -> list[ExtractedPage]:
@@ -151,4 +167,5 @@ def extract_document(path: str, max_file_size_mb: float = 50.0) -> list[Extracte
         raise UnsupportedFileError(
             f"Unsupported file type '{ext}'. Supported: {sorted(EXTRACTORS.keys())}"
         )
-    return extractor(path)
+    pages = extractor(path)
+    return [ExtractedPage(text=_clean_extracted_text(p.text), page_or_slide=p.page_or_slide) for p in pages]

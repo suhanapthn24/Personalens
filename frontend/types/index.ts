@@ -52,7 +52,42 @@ export interface GraphNeighbourhood {
   importance: number;
 }
 
+export interface CourseGraphNode {
+  id: string;
+  name: string;
+  mastery: number;
+  confidence: number;
+  uncertainty: number;
+  importance: number;
+}
+
+export interface CourseGraphEdge {
+  source: string;
+  target: string;
+  relation: string;
+}
+
+export interface CourseGraph {
+  nodes: CourseGraphNode[];
+  edges: CourseGraphEdge[];
+}
+
+export interface ChatSource {
+  filename: string;
+  page_or_slide: number | null;
+  snippet: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  sources?: ChatSource[];
+}
+
+export interface DocumentSummary {
+  document_id: string;
+  filename: string;
+  status: string;
+  chunk_count: number;
+  uploaded_at: string | null;
 }

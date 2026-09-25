@@ -2,18 +2,139 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-slate-50 text-slate-900;
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --muted: 210 40% 94%;
+    --muted-foreground: 215 16% 42%;
+    --border: 214 32% 88%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 40% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --ring: 221 83% 53%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 69% 31%;
+    --warning: 32 95% 41%;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --background: 222 47% 8%;
+      --foreground: 210 40% 98%;
+      --card: 222 40% 11%;
+      --card-foreground: 210 40% 98%;
+      --muted: 217 33% 16%;
+      --muted-foreground: 215 20% 65%;
+      --border: 217 33% 20%;
+      --primary: 217 91% 63%;
+      --primary-foreground: 222 47% 9%;
+      --secondary: 217 33% 17%;
+      --secondary-foreground: 210 40% 98%;
+      --ring: 217 91% 63%;
+      --destructive: 0 63% 55%;
+      --destructive-foreground: 210 40% 98%;
+      --success: 152 55% 48%;
+      --warning: 38 92% 58%;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --background: 222 47% 8%;
+    --foreground: 210 40% 98%;
+    --card: 222 40% 11%;
+    --card-foreground: 210 40% 98%;
+    --muted: 217 33% 16%;
+    --muted-foreground: 215 20% 65%;
+    --border: 217 33% 20%;
+    --primary: 217 91% 63%;
+    --primary-foreground: 222 47% 9%;
+    --secondary: 217 33% 17%;
+    --secondary-foreground: 210 40% 98%;
+    --ring: 217 91% 63%;
+    --destructive: 0 63% 55%;
+    --destructive-foreground: 210 40% 98%;
+    --success: 152 55% 48%;
+    --warning: 38 92% 58%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
 }
 
-.card {
-  @apply bg-white rounded-xl shadow-sm border border-slate-200 p-5;
-}
+@layer components {
+  .card {
+    @apply bg-card text-card-foreground rounded-xl shadow-sm border border-border p-5 transition-colors;
+  }
 
-.progress-track {
-  @apply w-full h-2.5 rounded-full bg-slate-200 overflow-hidden;
-}
+  .progress-track {
+    @apply w-full h-2.5 rounded-full bg-muted overflow-hidden;
+  }
 
-.badge {
-  @apply text-xs font-medium px-2 py-0.5 rounded-full;
+  .progress-fill {
+    @apply h-full rounded-full transition-[width] duration-500 ease-out;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full;
+  }
+
+  .badge-neutral {
+    @apply bg-muted text-muted-foreground;
+  }
+
+  .badge-success {
+    @apply bg-success/15 text-success;
+  }
+
+  .badge-warning {
+    @apply bg-warning/15 text-warning;
+  }
+
+  .badge-danger {
+    @apply bg-destructive/10 text-destructive;
+  }
+
+  .badge-primary {
+    @apply bg-primary/10 text-primary;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium
+      transition-colors disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary text-primary-foreground hover:opacity-90;
+  }
+
+  .btn-secondary {
+    @apply btn bg-secondary text-secondary-foreground border border-border hover:bg-muted;
+  }
+
+  .btn-ghost {
+    @apply btn text-muted-foreground hover:bg-muted hover:text-foreground;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground
+      placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring;
+  }
+
+  .alert {
+    @apply card flex items-start gap-3 border-destructive/30 bg-destructive/5 text-destructive;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-md bg-muted;
+  }
 }

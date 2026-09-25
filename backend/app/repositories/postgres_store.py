@@ -10,10 +10,16 @@ relationally-queried data) and Neo4j (concept/relation structure -- see
 docs/database.md for why the split), and reloads that state on startup so
 a backend restart doesn't wipe the learner's progress.
 
-Connection failures are NOT handled here -- the constructor lets them
-raise. app/api/deps.py decides whether to construct this class at all and
-falls back to InMemoryStore if construction fails, matching the app's
-existing "degrade, don't crash" pattern used for LLM errors in app/main.py.
+Postgres connection failures are NOT handled here -- the constructor lets
+them raise, and app/api/deps.py falls back to InMemoryStore entirely if
+construction fails (Postgres holds concepts/documents/evidence/state, so
+there's nothing usable to salvage without it). Neo4j failures ARE handled
+here and degrade independently: Neo4j only holds concept relation
+structure (see docs/database.md for why the split), so if it's unreachable
+(or goes down later), this store keeps working off Postgres alone --
+concepts, documents and mastery state stay intact, just without
+prerequisite/relation edges until Neo4j comes back. Losing Neo4j must never
+also lose everything Postgres already has.
 """
 from __future__ import annotations
 
@@ -35,13 +41,19 @@ class PersistentStore(InMemoryStore):
         super().__init__(vector_store=vector_store)
         init_db()
         self._session: Session = SessionLocal()
-        self._neo4j = Neo4jGraphService(neo4j_uri, neo4j_user, neo4j_password)
-        self._neo4j.ensure_constraints()
+        self._neo4j: Neo4jGraphService | None = None
+        try:
+            neo4j = Neo4jGraphService(neo4j_uri, neo4j_user, neo4j_password)
+            neo4j.ensure_constraints()
+            self._neo4j = neo4j
+        except Exception as exc:
+            logger.warning(f"Neo4j unreachable, continuing on Postgres alone (no relation edges until it recovers): {exc}")
         self._load_existing_state()
 
     def close(self) -> None:
         self._session.close()
-        self._neo4j.close()
+        if self._neo4j is not None:
+            self._neo4j.close()
 
     # -- internal helpers ---------------------------------------------------
 
@@ -74,6 +86,13 @@ class PersistentStore(InMemoryStore):
             }
             self.graph.add_concept(concept.normalized_name)
 
+        for document in self._session.query(Document).all():
+            self.documents[document.id] = {
+                "filename": document.filename, "status": document.status,
+                "chunk_count": document.chunk_count,
+                "course_id": document.course.title, "uploaded_at": document.uploaded_at,
+            }
+
         for state_row in self._session.query(LearnerConceptStateORM).all():
             concept = self._session.get(Concept, state_row.concept_id)
             user = self._session.get(User, state_row.user_id)
@@ -87,18 +106,19 @@ class PersistentStore(InMemoryStore):
             )
             self.learner_states[(user.email, concept.normalized_name)] = state
 
-        for title in {c.title for c in self._session.query(Course).all()}:
-            try:
-                graph = self._neo4j.fetch_course_graph(title)
-            except Exception as exc:  # pragma: no cover -- defensive; connectivity already verified in __init__
-                logger.warning(f"Could not preload graph structure for course '{title}': {exc}")
-                continue
-            for node in graph.nodes:
-                self.graph.add_concept(node)
-            for relation, sources in graph.edges.items():
-                for source, targets in sources.items():
-                    for target in targets:
-                        self.graph.add_relation(source, relation, target)
+        if self._neo4j is not None:
+            for title in {c.title for c in self._session.query(Course).all()}:
+                try:
+                    graph = self._neo4j.fetch_course_graph(title)
+                except Exception as exc:
+                    logger.warning(f"Could not preload graph structure for course '{title}': {exc}")
+                    continue
+                for node in graph.nodes:
+                    self.graph.add_concept(node)
+                for relation, sources in graph.edges.items():
+                    for source, targets in sources.items():
+                        for target in targets:
+                            self.graph.add_relation(source, relation, target)
 
         logger.info(f"Loaded {len(self.concepts)} concepts and {len(self.learner_states)} learner states from Postgres/Neo4j")
 
@@ -111,11 +131,13 @@ class PersistentStore(InMemoryStore):
         if self._find_concept_row(concept_id) is None:
             self._session.add(Concept(course_id=course.id, canonical_name=name, normalized_name=concept_id))
             self._session.commit()
-        self._neo4j.upsert_concept(concept_id, name, course_id)
+        if self._neo4j is not None:
+            self._neo4j.upsert_concept(concept_id, name, course_id)
 
     def add_relation(self, source_id: str, relation: str, target_id: str) -> None:
         super().add_relation(source_id, relation, target_id)
-        self._neo4j.upsert_relation(source_id, relation, target_id)
+        if self._neo4j is not None:
+            self._neo4j.upsert_relation(source_id, relation, target_id)
 
     def add_document(
         self, document_id: str, filename: str, status: str, chunk_count: int,
@@ -129,10 +151,11 @@ class PersistentStore(InMemoryStore):
         if existing is None:
             self._session.add(Document(
                 id=document_id, course_id=course.id, user_id=owner.id,
-                filename=filename, source_type=ext, status=status,
+                filename=filename, source_type=ext, status=status, chunk_count=chunk_count,
             ))
         else:
             existing.status = status
+            existing.chunk_count = chunk_count
         self._session.commit()
 
     def add_assessment_item(self, probe_id: str, item: dict) -> None:

@@ -5,8 +5,11 @@
  * only thing that talks to Postgres/Neo4j/the LLM provider.
  */
 import type {
+  ChatSource,
   ConceptState,
   ConceptSummary,
+  CourseGraph,
+  DocumentSummary,
   GraphNeighbourhood,
   Probe,
   ProbeSubmitResult,
@@ -41,24 +44,36 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+// Concept/course ids are user-facing normalized names ("network and cyber
+// security") that can contain spaces and other characters -- encode every
+// dynamic path/query segment rather than relying on fetch()'s (browser-only,
+// not guaranteed elsewhere) auto-encoding of raw strings.
+const enc = encodeURIComponent;
+
 export const api = {
   listConcepts: (courseId: string, userId: string) =>
-    request<ConceptSummary[]>(`/courses/${courseId}/concepts?user_id=${userId}`),
+    request<ConceptSummary[]>(`/courses/${enc(courseId)}/concepts?user_id=${enc(userId)}`),
 
   getConceptState: (conceptId: string, userId: string) =>
-    request<ConceptState>(`/concepts/${conceptId}/state?user_id=${userId}`),
+    request<ConceptState>(`/concepts/${enc(conceptId)}/state?user_id=${enc(userId)}`),
 
   getConceptGraph: (conceptId: string) =>
-    request<GraphNeighbourhood>(`/concepts/${conceptId}/graph`),
+    request<GraphNeighbourhood>(`/concepts/${enc(conceptId)}/graph`),
+
+  getCourseGraph: (courseId: string, userId: string) =>
+    request<CourseGraph>(`/courses/${enc(courseId)}/graph?user_id=${enc(userId)}`),
 
   getRecommendations: (courseId: string, userId: string) =>
-    request<Recommendation[]>(`/recommendations?course_id=${courseId}&user_id=${userId}`),
+    request<Recommendation[]>(`/recommendations?course_id=${enc(courseId)}&user_id=${enc(userId)}`),
 
-  getNextProbe: (courseId: string, userId: string) =>
-    request<Probe>(`/probes/next?course_id=${courseId}&user_id=${userId}`),
+  getNextProbe: (courseId: string, userId: string, conceptId?: string) =>
+    request<Probe>(
+      `/probes/next?course_id=${enc(courseId)}&user_id=${enc(userId)}` +
+        (conceptId ? `&concept_id=${enc(conceptId)}` : "")
+    ),
 
   submitProbe: (probeId: string, userId: string, response: string) =>
-    request<ProbeSubmitResult>(`/probes/${probeId}/submit`, {
+    request<ProbeSubmitResult>(`/probes/${enc(probeId)}/submit`, {
       method: "POST",
       body: JSON.stringify({ user_id: userId, response }),
     }),
@@ -67,15 +82,18 @@ export const api = {
     const form = new FormData();
     form.append("file", file);
     const res = await fetch(
-      `${BASE_URL}/documents/upload?course_id=${courseId}&user_id=${userId}`,
+      `${BASE_URL}/documents/upload?course_id=${enc(courseId)}&user_id=${enc(userId)}`,
       { method: "POST", body: form }
     );
     if (!res.ok) throw new Error(await readErrorMessage(res));
     return res.json();
   },
 
+  listDocuments: (courseId: string) =>
+    request<DocumentSummary[]>(`/documents?course_id=${enc(courseId)}`),
+
   sendChat: (userId: string, message: string) =>
-    request<{ response: string; grounded_on: unknown }>(`/chat`, {
+    request<{ response: string; grounded_on: { sources?: ChatSource[]; [key: string]: unknown } }>(`/chat`, {
       method: "POST",
       body: JSON.stringify({ user_id: userId, message }),
     }),

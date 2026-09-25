@@ -186,6 +186,8 @@ class FAISSVectorStore(VectorStore):
 def get_vector_store(data_dir: str, dim: int = 384) -> VectorStore:
     """Prefer FAISS when available; fall back to the numpy store otherwise. Same interface either way."""
     try:
-        return FAISSVectorStore(data_dir=data_dir, dim=dim)
+        store: VectorStore = FAISSVectorStore(data_dir=data_dir, dim=dim)
     except ImportError:
-        return NumpyVectorStore(data_dir=data_dir)
+        store = NumpyVectorStore(data_dir=data_dir)
+    store.load()
+    return store

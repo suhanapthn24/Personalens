@@ -9,9 +9,45 @@ from app.api.deps import get_store
 from app.core.config import get_settings
 from app.graph.graph_algorithms import graph_importance
 from app.ml.uncertainty import compute_uncertainty, confidence_from_uncertainty
-from app.schemas.api_schemas import ConceptOut, ConceptStateOut, GraphNeighbourhoodOut
+from app.schemas.api_schemas import (
+    ConceptOut,
+    ConceptStateOut,
+    CourseGraphEdgeOut,
+    CourseGraphNodeOut,
+    CourseGraphOut,
+    GraphNeighbourhoodOut,
+)
 
 router = APIRouter(tags=["concepts"])
+
+
+@router.get("/courses/{course_id}/graph", response_model=CourseGraphOut)
+def get_course_graph(course_id: str, user_id: str, store=Depends(get_store)):
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    course_concept_ids = {concept_id for concept_id, meta in store.concepts.items() if meta["course_id"] == course_id}
+
+    nodes = []
+    for concept_id in course_concept_ids:
+        meta = store.concepts[concept_id]
+        state = store.get_or_create_state(user_id, concept_id)
+        importance = graph_importance(store.graph, concept_id)
+        ur = compute_uncertainty(state, graph_importance=importance, now=now, half_life_days=settings.RECENCY_HALF_LIFE_DAYS)
+        nodes.append(CourseGraphNodeOut(
+            id=concept_id, name=meta["name"], mastery=state.mastery,
+            confidence=confidence_from_uncertainty(ur.uncertainty), uncertainty=ur.uncertainty,
+            importance=importance,
+        ))
+
+    edges = [
+        CourseGraphEdgeOut(source=source, target=target, relation=relation)
+        for relation, adjacency in store.graph.edges.items()
+        for source, targets in adjacency.items()
+        if source in course_concept_ids
+        for target in targets
+        if target in course_concept_ids
+    ]
+    return CourseGraphOut(nodes=nodes, edges=edges)
 
 
 @router.get("/courses/{course_id}/concepts", response_model=list[ConceptOut])

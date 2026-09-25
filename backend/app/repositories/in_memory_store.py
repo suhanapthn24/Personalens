@@ -14,6 +14,8 @@ useful for local development without Docker.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from app.graph.graph_algorithms import ConceptGraph
 from app.ml.learner_model import EvidenceEvent, LearnerConceptState
 from app.retrieval.vector_store import VectorStore
@@ -49,7 +51,11 @@ class InMemoryStore:
         self, document_id: str, filename: str, status: str, chunk_count: int,
         course_id: str = "ml101", user_id: str = "demo_user",
     ) -> None:
-        self.documents[document_id] = {"filename": filename, "status": status, "chunk_count": chunk_count}
+        existing = self.documents.get(document_id, {})
+        self.documents[document_id] = {
+            "filename": filename, "status": status, "chunk_count": chunk_count,
+            "course_id": course_id, "uploaded_at": existing.get("uploaded_at", datetime.now(timezone.utc)),
+        }
 
     def add_assessment_item(self, probe_id: str, item: dict) -> None:
         self.assessment_items[probe_id] = item

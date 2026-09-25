@@ -13,10 +13,23 @@ from app.ingestion.chunking import chunk_text
 from app.ingestion.concept_extraction import extract_concepts_from_chunk, normalize_concept_name
 from app.ingestion.processors import DocumentProcessingError, UnsupportedFileError, extract_document
 from app.retrieval.embeddings import EmbeddingService
-from app.schemas.api_schemas import DocumentUploadResponse
+from app.schemas.api_schemas import DocumentOut, DocumentUploadResponse
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 logger = get_logger("documents")
+
+
+@router.get("", response_model=list[DocumentOut])
+def list_documents(course_id: str, store=Depends(get_store)):
+    docs = [
+        DocumentOut(
+            document_id=doc_id, filename=meta["filename"], status=meta["status"],
+            chunk_count=meta["chunk_count"], uploaded_at=meta.get("uploaded_at"),
+        )
+        for doc_id, meta in store.documents.items()
+        if meta.get("course_id") == course_id
+    ]
+    return sorted(docs, key=lambda d: d.uploaded_at or "", reverse=True)
 
 
 @router.post("/upload", response_model=DocumentUploadResponse)

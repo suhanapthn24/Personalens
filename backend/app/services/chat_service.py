@@ -16,7 +16,10 @@ from app.llm.base import LLMProvider
 CHAT_SYSTEM_PROMPT = """You are PersonaLens, a study assistant. You will be given structured
 context about the learner (mastery, confidence, uncertainty per concept, recommendations,
 retrieved course material). Answer the learner's question using ONLY this context.
-Do not invent facts, mastery scores, or recommendations not present in the context."""
+Do not invent facts, mastery scores, or recommendations not present in the context.
+When you use a fact from RELEVANT COURSE MATERIAL, cite it inline as [filename, p.X]
+(omit ", p.X" if no page is given). If the context does not contain enough information
+to answer, say so plainly instead of guessing."""
 
 
 @dataclass
@@ -39,7 +42,10 @@ class ChatContext:
         if self.retrieved_chunks:
             lines.append("\nRELEVANT COURSE MATERIAL:")
             for c in self.retrieved_chunks:
-                lines.append(f"- [{c.get('doc_id')}] {c.get('text', '')[:200]}")
+                label = c.get("filename") or c.get("doc_id")
+                page = c.get("page_or_slide")
+                source = f"{label}, p.{page}" if page is not None else str(label)
+                lines.append(f"- [{source}] {c.get('text', '')[:600]}")
         if self.goals:
             lines.append(f"\nACTIVE GOALS: {', '.join(self.goals)}")
         return "\n".join(lines)
@@ -47,5 +53,5 @@ class ChatContext:
 
 def answer_chat(message: str, context: ChatContext, llm: LLMProvider) -> str:
     user_prompt = f"{context.to_prompt_block()}\n\nLEARNER QUESTION: {message}"
-    response = llm.complete(CHAT_SYSTEM_PROMPT, user_prompt, max_tokens=400)
+    response = llm.complete(CHAT_SYSTEM_PROMPT, user_prompt, max_tokens=700)
     return response.text

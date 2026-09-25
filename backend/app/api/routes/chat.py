@@ -43,8 +43,15 @@ def chat(payload: ChatIn, store=Depends(get_store), llm=Depends(get_llm), embedd
     recommendations = [r.to_dict() for r in compute_recommendations(rec_inputs, top_k=3)]
 
     query_embedding = embedder.encode(payload.message)
-    retrieved = store.vector_store.search(query_embedding, top_k=3)
-    retrieved_chunks = [{"doc_id": r.doc_id, "text": r.text} for r in retrieved]
+    retrieved = store.vector_store.search(query_embedding, top_k=6)
+    retrieved_chunks = [
+        {
+            "doc_id": r.doc_id, "text": r.text, "score": r.score,
+            "page_or_slide": r.page_or_slide,
+            "filename": store.documents.get(r.doc_id, {}).get("filename", r.doc_id),
+        }
+        for r in retrieved
+    ]
 
     context = ChatContext(learner_states=learner_states, recommendations=recommendations, retrieved_chunks=retrieved_chunks)
     response_text = answer_chat(payload.message, context, llm)
@@ -52,4 +59,8 @@ def chat(payload: ChatIn, store=Depends(get_store), llm=Depends(get_llm), embedd
     return ChatOut(response=response_text, grounded_on={
         "learner_states": learner_states, "recommendations": recommendations,
         "retrieved_chunk_count": len(retrieved_chunks),
+        "sources": [
+            {"filename": c["filename"], "page_or_slide": c["page_or_slide"], "snippet": c["text"][:240]}
+            for c in retrieved_chunks
+        ],
     })

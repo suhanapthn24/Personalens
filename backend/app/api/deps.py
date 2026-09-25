@@ -34,9 +34,8 @@ def _build_store() -> InMemoryStore:
 
 _store = _build_store()
 _llm: LLMProvider = get_llm_provider()
-# Shared across chat/documents/probes routes -- constructing this loads a real
-# SentenceTransformer model, which is expensive enough (~9s) that each route
-# must not create its own copy.
+# Shared across chat/documents/probes routes so they don't each load their own
+# copy of the (lazily-loaded, but still expensive once loaded) embedding model.
 _embedder = EmbeddingService(allow_fallback=True)  # production: allow_fallback=False, requires sentence-transformers
 
 

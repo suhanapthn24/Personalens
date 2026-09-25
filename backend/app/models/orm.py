@@ -74,6 +74,7 @@ class Document(Base):
     source_type = Column(String(20), nullable=False)  # pdf | pptx | docx | txt
     status = Column(String(30), nullable=False, default="uploaded")  # uploaded|processing|processed|failed
     error_message = Column(Text, nullable=True)
+    chunk_count = Column(Integer, nullable=False, default=0)
     uploaded_at = Column(DateTime(timezone=True), default=_now, nullable=False)
 
     course = relationship("Course", back_populates="documents")

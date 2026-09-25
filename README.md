@@ -121,7 +121,7 @@ personalens/
 ## 8. Installation
 
 ```bash
-git clone <your-repo-url> personalens
+git clone https://github.com/suhanapthn24/Personalens personalens
 cd personalens
 cp .env.example .env
 ```
@@ -158,7 +158,7 @@ cd backend
 python3 -m venv .venv 
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8000 --env-file .env
 ```
 Expected output: `Uvicorn running on http://0.0.0.0:8000`. Verify with
 `curl http://localhost:8000/health` → `{"status":"ok",...}`.

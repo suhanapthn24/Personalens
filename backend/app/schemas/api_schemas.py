@@ -15,6 +15,14 @@ class DocumentUploadResponse(BaseModel):
     concept_count: int
 
 
+class DocumentOut(BaseModel):
+    document_id: str
+    filename: str
+    status: str
+    chunk_count: int
+    uploaded_at: datetime | None
+
+
 class ConceptOut(BaseModel):
     id: str
     name: str
@@ -42,6 +50,26 @@ class GraphNeighbourhoodOut(BaseModel):
     prerequisites: list[str]
     downstream: list[str]
     importance: float
+
+
+class CourseGraphNodeOut(BaseModel):
+    id: str
+    name: str
+    mastery: float
+    confidence: float
+    uncertainty: float
+    importance: float
+
+
+class CourseGraphEdgeOut(BaseModel):
+    source: str
+    target: str
+    relation: str
+
+
+class CourseGraphOut(BaseModel):
+    nodes: list[CourseGraphNodeOut]
+    edges: list[CourseGraphEdgeOut]
 
 
 class EvidenceEventIn(BaseModel):

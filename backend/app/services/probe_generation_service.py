@@ -17,7 +17,10 @@ from app.llm.base import LLMError, LLMProvider
 QUESTION_GEN_SYSTEM_PROMPT = """You write short diagnostic quiz questions for a specific concept,
 grounded ONLY in the provided source text. Return JSON:
 {"question": "...", "options": ["A", "B", "C", "D"] or null, "answer_key": "...", "difficulty": 0.0-1.0}
-The question must be answerable from the given source text alone."""
+The question must be answerable from the given source text alone.
+If you provide options, answer_key MUST be copied verbatim, character-for-character, from one of
+the strings in options -- never a letter like "A" or "B" and never paraphrased. If you do not
+provide options, answer_key is the short expected free-text answer instead."""
 
 
 @dataclass
@@ -50,6 +53,10 @@ def generate_probe(concept_id: str, source_chunks: list[dict], llm: LLMProvider)
     options = raw.get("options")
     if not isinstance(options, list) or not options:
         options = None
+    elif not any(answer_key.strip().lower() == opt.strip().lower() for opt in options if isinstance(opt, str)):
+        # answer_key must be verbatim one of the options -- otherwise no submitted
+        # response could ever match it and correctness would never register.
+        return None
 
     difficulty = raw.get("difficulty", 0.5)
     if not isinstance(difficulty, (int, float)) or not (0.0 <= difficulty <= 1.0):

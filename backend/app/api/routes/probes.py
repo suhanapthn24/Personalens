@@ -13,6 +13,7 @@ from app.graph.graph_algorithms import graph_importance, propagate_evidence_effe
 from app.ml.learner_model import EvidenceEvent, EvidenceType
 from app.ml.uncertainty import compute_uncertainty, confidence_from_uncertainty
 from app.probing.probe_engine import ProbeCandidate, default_relevance, select_next_probe
+from app.recommendation.recommendation_engine import RecommendationInput, compute_recommendations
 from app.schemas.api_schemas import ConceptStateOut, ProbeOut, ProbeSubmitIn, ProbeSubmitOut
 from app.retrieval.embeddings import EmbeddingService
 from app.services.probe_generation_service import GeneratedProbe, evaluate_response, generate_probe
@@ -36,26 +37,53 @@ def _state_to_schema(store, user_id: str, concept_id: str, half_life: float) -> 
 def get_next_probe(
     user_id: str,
     course_id: str,
+    concept_id: str | None = None,
     store=Depends(get_store),
     llm=Depends(get_llm),
     embedder: EmbeddingService = Depends(get_embedder),
 ):
     settings = get_settings()
     now = datetime.now(timezone.utc)
-    candidates = []
-    for concept_id, meta in store.concepts.items():
-        if meta["course_id"] != course_id:
-            continue
+
+    course_concepts = [
+        (concept_id, meta) for concept_id, meta in store.concepts.items() if meta["course_id"] == course_id
+    ]
+    uncertainty_by_concept = {}
+    rec_inputs = []
+    for concept_id, _meta in course_concepts:
         state = store.get_or_create_state(user_id, concept_id)
         importance = graph_importance(store.graph, concept_id)
         ur = compute_uncertainty(state, graph_importance=importance, now=now, half_life_days=settings.RECENCY_HALF_LIFE_DAYS)
-        relevance = default_relevance(concept_id, active_goal_concepts=None, last_interacted_at=state.last_validated_at, now=now)
+        uncertainty_by_concept[concept_id] = (state, importance, ur)
+        rec_inputs.append(RecommendationInput(
+            concept_id=concept_id, mastery=state.mastery,
+            confidence=confidence_from_uncertainty(ur.uncertainty), uncertainty=ur.uncertainty,
+            importance=importance, evidence_quality=1.0 - ur.components["quality"],
+        ))
+    # No dedicated study-goals feature yet, so the recommendation engine's own
+    # top-priority concepts double as a proxy "active goal" -- this is what the
+    # app already told the learner to focus on, so probing should weight it too.
+    active_goal_concepts = {r.concept_id for r in compute_recommendations(rec_inputs, top_k=3)}
+
+    candidates = []
+    for concept_id, state_importance_ur in uncertainty_by_concept.items():
+        state, importance, ur = state_importance_ur
+        relevance = default_relevance(concept_id, active_goal_concepts=active_goal_concepts,
+                                       last_interacted_at=state.last_validated_at, now=now)
         candidates.append(ProbeCandidate(concept_id=concept_id, uncertainty=ur.uncertainty,
                                           importance=importance, relevance=relevance, reasons=ur.reasons))
 
-    chosen = select_next_probe(candidates)  # deterministic selection -- never delegated to the LLM
-    if chosen is None:
-        raise HTTPException(status_code=404, detail="No concepts available to probe for this course")
+    if concept_id is not None:
+        # An explicit learner choice (e.g. "probe this concept" from the
+        # dashboard/graph) overrides the deterministic selector -- that's the
+        # human choosing, not the algorithm being second-guessed by the LLM.
+        chosen = next((c for c in candidates if c.concept_id == concept_id), None)
+        if chosen is None:
+            raise HTTPException(status_code=404, detail=f"Concept '{concept_id}' not found in course '{course_id}'")
+    else:
+        chosen = select_next_probe(candidates)  # deterministic selection -- never delegated to the LLM
+        if chosen is None:
+            raise HTTPException(status_code=404, detail="No concepts available to probe for this course")
 
     # Ground the generated question in real retrieved source material: embed the
     # concept name/description and pull the most relevant chunks from FAISS.
