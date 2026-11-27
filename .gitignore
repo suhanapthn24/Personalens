@@ -33,3 +33,7 @@ backend/data/processed/*
 # IDE
 .vscode/
 .idea/
+
+*.pdf
+*.docx
+*.pptx
